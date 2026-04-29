@@ -1,0 +1,692 @@
+import React, { forwardRef, useImperativeHandle } from 'react';
+import { View, Text, StyleSheet, Platform } from 'react-native';
+import { requireNativeViewManager, requireNativeModule } from 'expo-modules-core';
+
+// Import types and utilities
+import type { 
+  OSMViewProps, 
+  OSMViewRef,
+  MarkerConfig,
+  PolylineConfig,
+  PolygonConfig,
+  CircleConfig,
+  OverlayConfig,
+  Coordinate,
+  MapRegion
+} from '../types';
+import { DEFAULT_CONFIG, isVectorTileUrl } from '../types';
+import { validateCoordinate, validateMarkerConfig } from '../utils/coordinate';
+
+// Enhanced ref interface with route display functionality
+interface CurrentOSMViewRef extends Pick<
+  OSMViewRef,
+  'zoomIn' | 'zoomOut' | 'setZoom' | 'animateToLocation' | 'getCurrentLocation' | 'waitForLocation' | 'startLocationTracking' | 'stopLocationTracking' | 'setPitch' | 'setBearing' | 'getPitch' | 'getBearing' | 'animateCamera'
+> {
+  // Route display methods for OSRM integration
+  displayRoute?: (coordinates: any[], options?: any) => Promise<void>;
+  clearRoute?: () => Promise<void>;
+  fitRouteInView?: (coordinates: any[], padding?: number) => Promise<void>;
+}
+
+// Get native view manager and native module
+let NativeOSMView: any = null;
+let NativeOSMModule: any = null;
+let isNativeModuleAvailable = false;
+
+try {
+  // Modern Expo modules pattern - get the view component directly from the module
+  const ExpoOsmSdkModule = requireNativeModule('ExpoOsmSdk');
+  NativeOSMModule = ExpoOsmSdkModule;
+  
+  // For modern Expo modules, the view is available as a component
+  // Try to get the view component - it might be available as a property or through requireNativeViewManager
+  try {
+    NativeOSMView = requireNativeViewManager('ExpoOsmSdk');
+  } catch (viewError) {
+    // If requireNativeViewManager fails, we'll use the module's view component
+    // This will be handled in the component rendering
+  }
+  
+  // More robust native module detection
+  // Check if we're in a proper native environment
+  const hasExpoModules = !!(global as any).ExpoModules;
+  
+  // Better Expo Go detection - check for development client vs Expo Go
+  // In development builds, Constants.executionEnvironment will be different
+  let isExpoGo = false;
+  try {
+    const Constants = require('expo-constants').default;
+    // In Expo Go: executionEnvironment is 'expoGo'
+    // In development builds: executionEnvironment is 'development' or similar
+    isExpoGo = Constants.executionEnvironment === 'expoGo';
+  } catch {
+    // Fallback to old detection if Constants is not available
+    isExpoGo = !!(global as any).expo;
+  }
+  
+  const isWeb = Platform.OS === 'web';
+  
+  // Module is available if:
+  // 1. We have the native module
+  // 2. We're NOT in Expo Go
+  // 3. We're NOT on web
+  isNativeModuleAvailable = !!NativeOSMModule && !isExpoGo && !isWeb;
+  
+
+} catch (error) {
+  // Native module not available (e.g., in Expo Go or web)
+  isNativeModuleAvailable = false;
+}
+
+// Using imported validateCoordinate from utils
+
+export const TILE_CONFIGS = {
+  raster: {
+    name: 'OpenStreetMap Raster',
+    type: 'Raster' as const,
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+  },
+  vector: {
+    name: 'Carto',
+    type: 'Vector' as const,
+    url: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
+    // Backup URL in case the primary fails
+    backupUrl: 'https://maps.tilehosting.com/styles/basic/style.json?key=get_your_own_OpIi9ZULNHzrESv6T2vL'
+  }
+} as const;
+
+const OSMView = forwardRef<CurrentOSMViewRef, OSMViewProps>(({
+  style,
+  initialCenter = { latitude: 0, longitude: 0 },
+  initialZoom = 10,
+  tileServerUrl = DEFAULT_CONFIG.tileServerUrl, // Use vector tiles by default
+  styleUrl = DEFAULT_CONFIG.styleUrl, // Add styleUrl support
+  markers = [],
+  circles = [] as CircleConfig[],
+  polylines = [] as PolylineConfig[],
+  polygons = [] as PolygonConfig[],
+  showUserLocation = false,
+  followUserLocation = false,
+  showsCompass = false,
+  showsScale = false,
+  showsZoomControls = false,
+  rotateEnabled = true,
+  scrollEnabled = true,
+  zoomEnabled = true,
+  pitchEnabled = true,
+  onMapReady,
+  onRegionChange,
+  onMarkerPress,
+  onPress,
+  onUserLocationChange,
+}, ref) => {
+  const nativeViewRef = React.useRef<any>(null);
+
+  // Add debugging for tile URL changes
+  React.useEffect(() => {
+    
+    // Check if we're actually passing this to native
+    if (nativeViewRef.current) {
+    } else {
+    }
+  }, [tileServerUrl]);
+
+  // Add debugging for when native view is ready
+  React.useEffect(() => {
+    if (nativeViewRef.current) {
+    }
+  }, []);
+
+  // Expose imperative methods via ref
+  useImperativeHandle(ref, () => ({
+    zoomIn: async () => {
+      if (isNativeModuleAvailable && NativeOSMModule) {
+        try {
+          await NativeOSMModule.zoomIn();
+        } catch (error) {
+          throw error;
+        }
+      }
+    },
+    zoomOut: async () => {
+      if (isNativeModuleAvailable && NativeOSMModule) {
+        try {
+          await NativeOSMModule.zoomOut();
+        } catch (error) {
+          throw error;
+        }
+      }
+    },
+    setZoom: async (zoom: number) => {
+      if (isNativeModuleAvailable && NativeOSMModule) {
+        try {
+          await NativeOSMModule.setZoom(zoom);
+        } catch (error) {
+          throw error;
+        }
+      }
+    },
+    animateToLocation: async (latitude: number, longitude: number, zoom = initialZoom) => {
+      if (isNativeModuleAvailable && NativeOSMModule) {
+        try {
+          await NativeOSMModule.animateToLocation(latitude, longitude, zoom);
+        } catch (error) {
+          throw error;
+        }
+      }
+    },
+    getCurrentLocation: async () => {
+      if (!isNativeModuleAvailable || !NativeOSMModule) {
+        throw new Error('Native module not available');
+      }
+      
+      try {
+        // Wait for view to be ready before calling location methods
+        const isReady = await waitForViewReady();
+        if (!isReady) {
+          throw new Error('OSM view not ready');
+        }
+        
+        const location = await NativeOSMModule.getCurrentLocation();
+        return location;
+      } catch (error) {
+        throw error;
+      }
+    },
+    startLocationTracking: async () => {
+      if (!isNativeModuleAvailable || !NativeOSMModule) {
+        throw new Error('Native module not available');
+      }
+      
+      try {
+        // Wait for view to be ready before calling location methods
+        const isReady = await waitForViewReady();
+        if (!isReady) {
+          throw new Error('OSM view not ready');
+        }
+        
+        await NativeOSMModule.startLocationTracking();
+      } catch (error) {
+        throw error;
+      }
+    },
+    stopLocationTracking: async () => {
+      if (!isNativeModuleAvailable || !NativeOSMModule) {
+        throw new Error('Native module not available');
+      }
+      
+      try {
+        // Wait for view to be ready before calling location methods
+        const isReady = await waitForViewReady();
+        if (!isReady) {
+          throw new Error('OSM view not ready');
+        }
+        
+        await NativeOSMModule.stopLocationTracking();
+      } catch (error) {
+        throw error;
+      }
+    },
+    waitForLocation: async (timeoutSeconds: number) => {
+      if (!isNativeModuleAvailable || !NativeOSMModule) {
+        throw new Error('Native module not available');
+      }
+      
+      try {
+        // Wait for view to be ready before calling location methods
+        const isReady = await waitForViewReady();
+        if (!isReady) {
+          throw new Error('OSM view not ready');
+        }
+        
+        const location = await NativeOSMModule.waitForLocation(timeoutSeconds);
+        return location;
+      } catch (error) {
+        throw error;
+      }
+    },
+    
+    // Route display methods for OSRM integration
+    displayRoute: async (coordinates: any[], options: any = {}) => {
+      if (!isNativeModuleAvailable || !NativeOSMModule) {
+        throw new Error('Native module not available');
+      }
+      
+      try {
+        // Wait for view to be ready
+        const isReady = await waitForViewReady();
+        if (!isReady) {
+          throw new Error('OSM view not ready');
+        }
+        
+        await NativeOSMModule.displayRoute(coordinates, options);
+      } catch (error) {
+        throw error;
+      }
+    },
+    
+    clearRoute: async () => {
+      if (!isNativeModuleAvailable || !NativeOSMModule) {
+        throw new Error('Native module not available');
+      }
+      
+      try {
+        // Wait for view to be ready
+        const isReady = await waitForViewReady();
+        if (!isReady) {
+          throw new Error('OSM view not ready');
+        }
+        
+        await NativeOSMModule.clearRoute();
+      } catch (error) {
+        throw error;
+      }
+    },
+    
+    fitRouteInView: async (coordinates: any[], padding: number = 50) => {
+      if (!isNativeModuleAvailable || !NativeOSMModule) {
+        throw new Error('Native module not available');
+      }
+      
+      try {
+        // Wait for view to be ready
+        const isReady = await waitForViewReady();
+        if (!isReady) {
+          throw new Error('OSM view not ready');
+        }
+        
+        await NativeOSMModule.fitRouteInView(coordinates, padding);
+      } catch (error) {
+        throw error;
+      }
+    },
+    
+    // Camera orientation methods
+    setPitch: async (pitch: number) => {
+      if (!isNativeModuleAvailable || !NativeOSMModule) {
+        throw new Error('Native module not available');
+      }
+      
+      try {
+        const isReady = await waitForViewReady();
+        if (!isReady) {
+          throw new Error('OSM view not ready');
+        }
+        
+        await NativeOSMModule.setPitch(pitch);
+      } catch (error) {
+        throw error;
+      }
+    },
+    
+    setBearing: async (bearing: number) => {
+      if (!isNativeModuleAvailable || !NativeOSMModule) {
+        throw new Error('Native module not available');
+      }
+      
+      try {
+        const isReady = await waitForViewReady();
+        if (!isReady) {
+          throw new Error('OSM view not ready');
+        }
+        
+        await NativeOSMModule.setBearing(bearing);
+      } catch (error) {
+        throw error;
+      }
+    },
+    
+    getPitch: async () => {
+      if (!isNativeModuleAvailable || !NativeOSMModule) {
+        throw new Error('Native module not available');
+      }
+      
+      try {
+        const isReady = await waitForViewReady();
+        if (!isReady) {
+          throw new Error('OSM view not ready');
+        }
+        
+        const pitch = await NativeOSMModule.getPitch();
+        return pitch;
+      } catch (error) {
+        throw error;
+      }
+    },
+    
+    getBearing: async () => {
+      if (!isNativeModuleAvailable || !NativeOSMModule) {
+        throw new Error('Native module not available');
+      }
+      
+      try {
+        const isReady = await waitForViewReady();
+        if (!isReady) {
+          throw new Error('OSM view not ready');
+        }
+        
+        const bearing = await NativeOSMModule.getBearing();
+        return bearing;
+      } catch (error) {
+        throw error;
+      }
+    },
+    
+    animateCamera: async (options: any) => {
+      if (!isNativeModuleAvailable || !NativeOSMModule) {
+        throw new Error('Native module not available');
+      }
+      
+      try {
+        const isReady = await waitForViewReady();
+        if (!isReady) {
+          throw new Error('OSM view not ready');
+        }
+        
+        await NativeOSMModule.animateCamera(options);
+      } catch (error) {
+        throw error;
+      }
+    },
+  }), [initialZoom, isNativeModuleAvailable]);
+  
+  // Helper function to wait for view to be ready
+  const waitForViewReady = async (maxWaitTime = 10000): Promise<boolean> => {
+    if (!isNativeModuleAvailable || !NativeOSMModule) {
+      return false;
+    }
+    
+    const startTime = Date.now();
+    
+    while (Date.now() - startTime < maxWaitTime) {
+      try {
+        const isReady = await NativeOSMModule.isViewReady();
+        if (isReady) {
+          return true;
+        }
+        
+        // Wait a bit before checking again
+        await new Promise(resolve => setTimeout(resolve, 100));
+      } catch (error) {
+        // If isViewReady is not available, assume view is ready if module is available
+        return isNativeModuleAvailable;
+      }
+    }
+    
+    return false;
+  };
+
+  // Validation
+  try {
+    validateCoordinate(initialCenter);
+  } catch (error) {
+    throw new Error(`initialCenter: ${error instanceof Error ? error.message : error}`);
+  }
+  
+  const validateZoom = (zoom: number, propName: string): void => {
+    if (typeof zoom !== 'number' || zoom < 1 || zoom > 20) {
+      throw new Error(`${propName} must be a number between 1 and 20`);
+    }
+  };
+  
+  validateZoom(initialZoom, 'initialZoom');
+  
+  if (__DEV__) {
+    try {
+      if (markers && Array.isArray(markers)) {
+        markers.forEach((marker, index) => {
+          try {
+            validateCoordinate(marker.coordinate);
+          } catch (error) {
+            throw new Error(`markers[${index}].coordinate: ${error instanceof Error ? error.message : error}`);
+          }
+        });
+      }
+    } catch (error) {
+      console.error('OSMView validation error:', error);
+    }
+
+    // Validate circles coordinates
+    try {
+      if (circles && Array.isArray(circles)) {
+        circles.forEach((circle, index) => {
+          try {
+            validateCoordinate(circle.center);
+          } catch (error) {
+            console.error(`OSMView validation error: circles[${index}].center: ${error instanceof Error ? error.message : error}`);
+          }
+        });
+      }
+    } catch (error) {
+      console.error('OSMView circles validation error:', error);
+    }
+
+    // Validate polylines coordinates
+    try {
+      if (polylines && Array.isArray(polylines)) {
+        polylines.forEach((polyline, polylineIndex) => {
+          if (polyline.coordinates && Array.isArray(polyline.coordinates)) {
+            polyline.coordinates.forEach((coordinate, coordIndex) => {
+              try {
+                validateCoordinate(coordinate);
+              } catch (error) {
+                console.error(`OSMView validation error: polylines[${polylineIndex}].coordinates[${coordIndex}]: ${error instanceof Error ? error.message : error}`);
+              }
+            });
+          }
+        });
+      }
+    } catch (error) {
+      console.error('OSMView polylines validation error:', error);
+    }
+
+    // Validate polygons coordinates
+    try {
+      if (polygons && Array.isArray(polygons)) {
+        polygons.forEach((polygon, polygonIndex) => {
+          if (polygon.coordinates && Array.isArray(polygon.coordinates)) {
+            polygon.coordinates.forEach((coordinate, coordIndex) => {
+              try {
+                validateCoordinate(coordinate);
+              } catch (error) {
+                console.error(`OSMView validation error: polygons[${polygonIndex}].coordinates[${coordIndex}]: ${error instanceof Error ? error.message : error}`);
+              }
+            });
+          }
+        });
+      }
+    } catch (error) {
+      console.error('OSMView polygons validation error:', error);
+    }
+  }
+
+  // Event handlers for native view
+  const handleMapReady = () => {
+    onMapReady?.();
+  };
+
+  const handleRegionChange = (event: any) => {
+    const region = event?.nativeEvent;
+    if (region) onRegionChange?.(region);
+  };
+
+  const handleMarkerPress = (event: any) => {
+    const data = event?.nativeEvent;
+    if (!data) return;
+    onMarkerPress?.(data.markerId, data.coordinate || { latitude: 0, longitude: 0 });
+  };
+
+  const handlePress = (event: any) => {
+    const data = event?.nativeEvent;
+    if (!data?.coordinate) return;
+    onPress?.(data.coordinate);
+  };
+
+  const handleUserLocationChange = (event: any) => {
+    const data = event?.nativeEvent;
+    if (data?.latitude == null || data?.longitude == null) return;
+    onUserLocationChange?.({ 
+      latitude: data.latitude, 
+      longitude: data.longitude
+    });
+  };
+
+  // Check if native module is available
+  if (!isNativeModuleAvailable) {
+    return (
+      <View style={[styles.container, style]} testID="osm-view-fallback">
+        <View style={styles.fallbackContainer}>
+          <Text style={styles.fallbackTitle}>📍 OpenStreetMap View</Text>
+          <Text style={styles.fallbackText}>
+            {Platform.OS === 'web' 
+              ? 'Web platform requires a different map implementation' 
+              : 'This app requires a development build to display maps'}
+          </Text>
+          <Text style={styles.fallbackSubtext}>
+            {Platform.OS === 'web'
+              ? 'Consider using react-native-web compatible map libraries for web support'
+              : 'Expo Go does not support custom native modules. Please create a development build.'}
+          </Text>
+          <View style={styles.coordinateInfo}>
+            <Text style={styles.coordinateText}>
+              📍 Center: {initialCenter.latitude.toFixed(4)}, {initialCenter.longitude.toFixed(4)}
+            </Text>
+            <Text style={styles.coordinateText}>🔍 Zoom: {initialZoom}</Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  // If we don't have a native view manager but have the module, try to create the view directly
+  if (!NativeOSMView && NativeOSMModule) {
+    
+    return (
+      <View style={[styles.container, style]} testID="osm-view-debug">
+        <View style={styles.fallbackContainer}>
+          <Text style={styles.fallbackTitle}>🔧 Debug Mode</Text>
+          <Text style={styles.fallbackText}>
+            Native module loaded but view component not available.
+          </Text>
+          <Text style={styles.fallbackSubtext}>
+            This indicates the View definition in the native module may not be working correctly.
+          </Text>
+          <View style={styles.coordinateInfo}>
+            <Text style={styles.coordinateText}>
+              Module: {NativeOSMModule ? '✅ Available' : '❌ Missing'}
+            </Text>
+            <Text style={styles.coordinateText}>
+              View: {NativeOSMView ? '✅ Available' : '❌ Missing'}
+            </Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.container, style]} testID="osm-view">
+      <NativeOSMView
+        ref={nativeViewRef}
+        style={styles.map}
+        initialCenter={initialCenter}
+        initialZoom={initialZoom}
+        tileServerUrl={tileServerUrl}
+        styleUrl={styleUrl}
+        markers={markers}
+        circles={circles}
+        polylines={polylines}
+        polygons={polygons}
+        onMapReady={handleMapReady}
+        onRegionChange={handleRegionChange}
+        onMarkerPress={handleMarkerPress}
+        onPress={handlePress}
+        showUserLocation={showUserLocation}
+        followUserLocation={followUserLocation}
+        showsCompass={showsCompass}
+        showsScale={showsScale}
+        showsZoomControls={showsZoomControls}
+        rotateEnabled={rotateEnabled}
+        scrollEnabled={scrollEnabled}
+        zoomEnabled={zoomEnabled}
+        pitchEnabled={pitchEnabled}
+        onUserLocationChange={handleUserLocationChange}
+      />
+    </View>
+  );
+});
+
+OSMView.displayName = 'OSMView';
+
+export { OSMView };
+export default OSMView;
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  map: {
+    flex: 1,
+  },
+  errorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#f8d7da',
+    borderColor: '#f5c6cb',
+    borderWidth: 1,
+    borderRadius: 4,
+    padding: 16,
+  },
+  errorText: {
+    color: '#721c24',
+    textAlign: 'center',
+    fontSize: 14,
+  },
+  fallbackContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#f0f8ff',
+    borderColor: '#b3d9ff',
+    borderWidth: 2,
+    borderRadius: 12,
+    padding: 20,
+    margin: 10,
+  },
+  fallbackTitle: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#1a365d',
+    marginBottom: 16,
+    textAlign: 'center',
+  },
+  fallbackText: {
+    fontSize: 16,
+    color: '#2d3748',
+    textAlign: 'center',
+    marginBottom: 12,
+    lineHeight: 22,
+  },
+  fallbackSubtext: {
+    fontSize: 14,
+    color: '#718096',
+    textAlign: 'center',
+    marginBottom: 20,
+    fontStyle: 'italic',
+    lineHeight: 20,
+  },
+  coordinateInfo: {
+    backgroundColor: '#edf2f7',
+    padding: 12,
+    borderRadius: 8,
+    minWidth: 200,
+  },
+  coordinateText: {
+    fontSize: 14,
+    color: '#4a5568',
+    textAlign: 'center',
+    marginBottom: 4,
+    fontFamily: 'monospace',
+  },
+}); 

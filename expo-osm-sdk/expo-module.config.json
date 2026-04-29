@@ -1,0 +1,19 @@
+{
+  "platforms": ["ios", "android"],
+  "ios": {
+    "modules": ["ExpoOsmSdkModule"],
+    "podfile": {
+      "dependencies": {
+        "MapLibre": "~> 6.13.0"
+      }
+    }
+  },
+  "android": {
+    "modules": ["expo.modules.osmsdk.ExpoOsmSdkModule"]
+  },
+  "autolinking": {
+    "nativeModulesDir": ".",
+    "searchPaths": ["android", "ios"],
+    "exclude": []
+  }
+} 

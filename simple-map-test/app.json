@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "Expo OSM Demo",
+    "slug": "expo-osm-demo",
+    "version": "1.0.1",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/images/icon.png",
+    "splash": {
+      "image": "./assets/images/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.test.simplemap"
+    },
+    "android": {
+      "package": "com.test.simplemap",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    "web": {
+      "favicon": "./assets/images/icon.png",
+      "bundler": "metro"
+    },
+    "plugins": [
+      [
+        "expo-osm-sdk/plugin",
+        {
+          "locationWhenInUseDescription": "Used to show your position on the map."
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "90a12594-3647-4c8c-8136-9105992ee3df"
+      }
+    }
+  }
+}
